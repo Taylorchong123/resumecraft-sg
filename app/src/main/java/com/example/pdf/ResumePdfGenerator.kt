@@ -401,7 +401,7 @@ object ResumePdfGenerator {
             cursorY += 4f
         }
 
-        spec.sectionOrder.forEach { key ->
+        spec.resolveSections(resume.sectionOrder, resume.hiddenSections).forEach { key ->
             when (key) {
                 ResumeSectionKey.SUMMARY -> if (resume.summary.isNotBlank()) {
                     sectionHeader(key)

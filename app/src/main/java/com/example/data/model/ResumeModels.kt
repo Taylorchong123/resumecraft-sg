@@ -115,7 +115,7 @@ data class SkillGroups(
     fun allSkills(): List<String> = (technicalSkills + softSkills + industrySkills)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
-        .distinct()
+        .distinctBy { it.lowercase() }
 }
 
 @JsonClass(generateAdapter = true)
@@ -170,7 +170,16 @@ data class ResumeDocument(
     val languages: List<LanguageEntry> = emptyList(),
     val additionalInfo: List<AdditionalInfoItem> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // Original import protection & multi-version lineage (all optional for full backward compatibility)
+    val parentResumeId: String? = null,
+    val versionLabel: String = "",
+    val sourceFileName: String = "",
+    val sourceFilePath: String = "",
+    val originalExtractedText: String = "",
+    // Custom section arrangement & visibility (empty = template defaults)
+    val sectionOrder: List<String> = emptyList(),
+    val hiddenSections: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

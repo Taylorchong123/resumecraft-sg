@@ -21,10 +21,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Reorder
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +86,8 @@ fun ResumeEditorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showTemplatePicker by remember { mutableStateOf(false) }
+    var showSectionsManager by remember { mutableStateOf(false) }
+    var showOriginalReference by remember { mutableStateOf(false) }
 
     BackHandler {
         viewModel.flushSave(onBack)
@@ -126,6 +133,100 @@ fun ResumeEditorScreen(
         )
     }
 
+    if (showSectionsManager && state.resume != null) {
+        val doc = state.resume!!
+        val spec = com.example.domain.TemplateSpec.forTemplate(doc.templateId)
+        val ordered = if (doc.sectionOrder.isEmpty()) spec.sectionOrder else {
+            val mapped = doc.sectionOrder.mapNotNull { n -> com.example.domain.ResumeSectionKey.entries.firstOrNull { it.name == n } }.distinct()
+            mapped + spec.sectionOrder.filterNot { it in mapped }
+        }
+        val defaultNames = spec.sectionOrder.map { it.name }
+        AlertDialog(
+            onDismissRequest = { showSectionsManager = false },
+            title = { Text("Reorder or Hide Sections") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Rearrange or hide sections for both Preview and A4 PDF export. Hidden data is never deleted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ordered.forEachIndexed { idx, key ->
+                        val isHidden = doc.hiddenSections.contains(key.name)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = spec.headingFor(key),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isHidden) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                enabled = idx > 0,
+                                onClick = { viewModel.moveSection(key.name, -1, defaultNames) }
+                            ) {
+                                Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move section up", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                enabled = idx < ordered.lastIndex,
+                                onClick = { viewModel.moveSection(key.name, 1, defaultNames) }
+                            ) {
+                                Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move section down", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { viewModel.toggleSectionHidden(key.name) }) {
+                                Icon(
+                                    if (isHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = if (isHidden) "Show section" else "Hide section",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSectionsManager = false }) { Text("Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.resetSectionLayout() }) { Text("Reset Default") }
+            }
+        )
+    }
+
+    if (showOriginalReference && state.resume != null) {
+        val doc = state.resume!!
+        AlertDialog(
+            onDismissRequest = { showOriginalReference = false },
+            title = { Text("Original Imported Reference") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (doc.sourceFileName.isNotBlank()) {
+                        Text(
+                            "Source file: ${doc.sourceFileName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(
+                        text = doc.originalExtractedText.ifBlank { "No original reference text recorded." },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOriginalReference = false }) { Text("Close") }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -151,6 +252,20 @@ fun ResumeEditorScreen(
                 },
                 actions = {
                     state.resume?.let { doc ->
+                        if (doc.originalExtractedText.isNotBlank()) {
+                            IconButton(
+                                onClick = { showOriginalReference = true },
+                                modifier = Modifier.testTag("editor_original_reference_button")
+                            ) {
+                                Icon(Icons.Outlined.CompareArrows, contentDescription = "View original imported resume")
+                            }
+                        }
+                        IconButton(
+                            onClick = { showSectionsManager = true },
+                            modifier = Modifier.testTag("editor_manage_sections_button")
+                        ) {
+                            Icon(Icons.Outlined.Reorder, contentDescription = "Reorder or hide sections")
+                        }
                         TextButton(
                             onClick = { viewModel.flushSave { onOpenPreview(doc.id) } },
                             modifier = Modifier.testTag("editor_preview_pdf_button")

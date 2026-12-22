@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +78,7 @@ fun HomeScreen(
     onOpenPreview: (String) -> Unit,
     onOpenAtsChecker: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenImportResume: () -> Unit,
     onOpenMyResumes: () -> Unit,
     onOpenTemplates: () -> Unit
 ) {
@@ -175,16 +177,19 @@ fun HomeScreen(
                                     ) {
                                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Create Resume")
+                                        Text("Create")
                                     }
-                                    if (state.resumes.isEmpty()) {
-                                        TextButton(
-                                            onClick = { viewModel.loadDemoResume(onOpenEditor) },
-                                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                                            modifier = Modifier.testTag("home_demo_resume_button")
-                                        ) {
-                                            Text("Try Demo")
-                                        }
+                                    OutlinedButton(
+                                        onClick = onOpenImportResume,
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = Color.White
+                                        ),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                                        modifier = Modifier.testTag("home_import_resume_hero_button")
+                                    ) {
+                                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Import")
                                     }
                                 }
                             }
@@ -289,6 +294,15 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f).testTag("home_ai_shortcut")
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    ToolShortcutCard(
+                        title = "Import Existing Resume & Tailor with AI",
+                        description = "Upload PDF/DOCX, keep original untouched, match any JobStreet/LinkedIn/MyCareersFuture JD",
+                        icon = Icons.Outlined.UploadFile,
+                        badge = "PDF • DOCX",
+                        onClick = onOpenImportResume,
+                        modifier = Modifier.fillMaxWidth().testTag("home_import_shortcut")
+                    )
                 }
 
                 // Recent Resumes

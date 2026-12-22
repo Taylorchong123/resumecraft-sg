@@ -1,8 +1,10 @@
 package com.example.ai
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.model.ResumeDocument
+import com.example.domain.ParsedResumeResult
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
@@ -130,6 +132,21 @@ interface AiResumeService {
         resumeText: String,
         jobDescription: String
     ): Result<AiAtsDeepReview>
+
+    suspend fun extractTextFromScannedPdfPages(
+        pages: List<Bitmap>
+    ): Result<String> = Result.failure(UnsupportedOperationException("OCR not configured."))
+
+    suspend fun parseResumeStructure(
+        rawText: String,
+        sourceFileName: String,
+        savedOriginalPath: String
+    ): Result<ParsedResumeResult> = Result.failure(UnsupportedOperationException("Structured AI parsing not configured."))
+
+    suspend fun analyseAndTailorToJob(
+        resume: ResumeDocument,
+        jobDescription: String
+    ): Result<AiJobTailorAnalysis> = Result.failure(UnsupportedOperationException("Job tailoring not configured."))
 }
 
 class FirebaseAiResumeService(private val context: Context) : AiResumeService {
@@ -226,6 +243,21 @@ class FirebaseAiResumeService(private val context: Context) : AiResumeService {
     }
     private val fallbackAtsModel by lazy {
         buildModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, atsReviewSchema)
+    }
+    private val primaryParseModel by lazy {
+        buildModel("gemini-4-hydrogen", ThinkingLevel.LOW, AiImportHelper.structuredResumeSchema)
+    }
+    private val fallbackParseModel by lazy {
+        buildModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, AiImportHelper.structuredResumeSchema)
+    }
+    private val primaryTailorModel by lazy {
+        buildModel("gemini-4-hydrogen", ThinkingLevel.LOW, AiImportHelper.jobTailorSchema)
+    }
+    private val fallbackTailorModel by lazy {
+        buildModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, AiImportHelper.jobTailorSchema)
+    }
+    private val ocrModel by lazy {
+        AiImportHelper.buildOcrModel()
     }
 
     private fun ensureConfigured(): IllegalStateException? {
@@ -386,6 +418,89 @@ class FirebaseAiResumeService(private val context: Context) : AiResumeService {
         } catch (e: Exception) {
             Log.e(TAG, "AI ATS review failed", e)
             Result.failure(Exception(e.localizedMessage ?: "Unable to run Gemini ATS review."))
+        }
+    }
+
+    override suspend fun extractTextFromScannedPdfPages(pages: List<Bitmap>): Result<String> {
+        ensureConfigured()?.let { return Result.failure(it) }
+        if (pages.isEmpty()) return Result.failure(IllegalArgumentException("No scanned pages were provided for OCR."))
+        return try {
+            val contentPayload = AiImportHelper.buildOcrContent(pages)
+            val buffer = StringBuilder()
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                ocrModel.generateContentStream(contentPayload).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) Result.failure(IllegalStateException("OCR could not read text from the scanned PDF pages."))
+            else Result.success(text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Scanned PDF OCR failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Unable to run OCR on scanned PDF."))
+        }
+    }
+
+    override suspend fun parseResumeStructure(
+        rawText: String,
+        sourceFileName: String,
+        savedOriginalPath: String
+    ): Result<ParsedResumeResult> {
+        ensureConfigured()?.let { return Result.failure(it) }
+        if (rawText.isBlank()) return Result.failure(IllegalArgumentException("No extracted text available to organise."))
+        val prompt = AiImportHelper.buildStructuredParsePrompt(rawText, sourceFileName)
+        return try {
+            val rawJson = runWithFallback(primaryParseModel, fallbackParseModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini returned an empty resume structure."))
+            }
+            Result.success(
+                AiImportHelper.parseStructuredResumeJson(
+                    rawJson = rawJson,
+                    sourceFileName = sourceFileName,
+                    savedOriginalPath = savedOriginalPath,
+                    originalExtractedText = rawText
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Structured resume parse failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Unable to organise resume sections with Gemini AI."))
+        }
+    }
+
+    override suspend fun analyseAndTailorToJob(
+        resume: ResumeDocument,
+        jobDescription: String
+    ): Result<AiJobTailorAnalysis> {
+        ensureConfigured()?.let { return Result.failure(it) }
+        val prompt = AiImportHelper.buildJobTailorPrompt(buildResumeContext(resume), jobDescription)
+        return try {
+            val rawJson = runWithFallback(primaryTailorModel, fallbackTailorModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini returned an empty job alignment analysis."))
+            }
+            Result.success(AiImportHelper.parseJobTailorJson(rawJson))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Job tailoring analysis failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Unable to analyse resume against this job description."))
         }
     }
 

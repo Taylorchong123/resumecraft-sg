@@ -75,6 +75,24 @@ data class TemplateSpec(
             ResumeSectionKey.ADDITIONAL -> "ADDITIONAL INFORMATION"
         }
 
+    fun resolveSections(
+        customOrder: List<String>,
+        hiddenSections: List<String>
+    ): List<ResumeSectionKey> {
+        val hiddenSet = hiddenSections.mapNotNull { name ->
+            ResumeSectionKey.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }.toSet()
+        val ordered = if (customOrder.isEmpty()) {
+            sectionOrder
+        } else {
+            val mapped = customOrder.mapNotNull { name ->
+                ResumeSectionKey.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            }.distinct()
+            mapped + sectionOrder.filterNot { it in mapped }
+        }
+        return ordered.filterNot { it in hiddenSet }
+    }
+
     companion object {
         fun forTemplate(id: ResumeTemplateId): TemplateSpec = when (id) {
             // 1. IT & Technology

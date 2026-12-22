@@ -47,6 +47,8 @@ import com.example.ui.screens.editor.ResumeEditorScreen
 import com.example.ui.screens.editor.ResumeEditorViewModel
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.home.HomeViewModel
+import com.example.ui.screens.importer.ImportResumeScreen
+import com.example.ui.screens.importer.ImportResumeViewModel
 import com.example.ui.screens.preview.ResumePreviewScreen
 import com.example.ui.screens.preview.ResumePreviewViewModel
 import com.example.ui.screens.resumes.MyResumesScreen
@@ -63,6 +65,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val ATS_CHECKER = "ats_checker"
     const val AI_ASSISTANT = "ai_assistant"
+    const val IMPORT_RESUME = "import_resume"
     const val EDITOR = "editor/{resumeId}"
     const val PREVIEW = "preview/{resumeId}"
 
@@ -165,6 +168,7 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                             onOpenPreview = { navController.navigate(Routes.preview(it)) },
                             onOpenAtsChecker = { navController.navigate(Routes.ATS_CHECKER) },
                             onOpenAiAssistant = { navController.navigate(Routes.AI_ASSISTANT) },
+                            onOpenImportResume = { navController.navigate(Routes.IMPORT_RESUME) },
                             onOpenMyResumes = { navigateTab(Routes.MY_RESUMES) },
                             onOpenTemplates = { navigateTab(Routes.TEMPLATES) }
                         )
@@ -176,7 +180,8 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                         MyResumesScreen(
                             viewModel = vm,
                             onOpenEditor = { navController.navigate(Routes.editor(it)) },
-                            onOpenPreview = { navController.navigate(Routes.preview(it)) }
+                            onOpenPreview = { navController.navigate(Routes.preview(it)) },
+                            onOpenImportResume = { navController.navigate(Routes.IMPORT_RESUME) }
                         )
                     }
                     composable(Routes.TEMPLATES) {
@@ -219,6 +224,22 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                         AiAssistantScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(Routes.IMPORT_RESUME) {
+                        val vm: ImportResumeViewModel = viewModel(
+                            factory = singleFactory {
+                                ImportResumeViewModel(
+                                    container.resumeRepository,
+                                    container.settingsDataStore,
+                                    container.aiResumeService
+                                )
+                            }
+                        )
+                        ImportResumeScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenEditor = { navController.navigate(Routes.editor(it)) }
                         )
                     }
                     composable(

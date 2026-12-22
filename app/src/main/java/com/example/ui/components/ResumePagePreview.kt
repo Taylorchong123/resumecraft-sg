@@ -162,7 +162,7 @@ fun ResumeA4Sheet(
                     )
                 }
 
-                spec.sectionOrder.forEach { key ->
+                spec.resolveSections(resume.sectionOrder, resume.hiddenSections).forEach { key ->
                     when (key) {
                         ResumeSectionKey.SUMMARY -> if (resume.summary.isNotBlank()) {
                             PreviewSectionHeading(spec, key, primaryColor, ruleColor, headingFont)

@@ -136,6 +136,25 @@ class ResumeEditorViewModel(
 
     fun updateTitle(title: String) = mutate { it.copy(title = title) }
     fun updateTemplate(templateId: ResumeTemplateId) = mutate { it.copy(templateId = templateId) }
+
+    fun moveSection(sectionKeyName: String, delta: Int, defaultOrder: List<String>) = mutate { doc ->
+        val currentOrder = if (doc.sectionOrder.isEmpty()) defaultOrder else {
+            (doc.sectionOrder + defaultOrder.filterNot { it in doc.sectionOrder }).distinct()
+        }
+        val idx = currentOrder.indexOf(sectionKeyName)
+        if (idx < 0) doc else doc.copy(sectionOrder = currentOrder.swapped(idx, idx + delta))
+    }
+
+    fun toggleSectionHidden(sectionKeyName: String) = mutate { doc ->
+        val hidden = doc.hiddenSections.toMutableList()
+        if (hidden.contains(sectionKeyName)) hidden.remove(sectionKeyName) else hidden.add(sectionKeyName)
+        doc.copy(hiddenSections = hidden)
+    }
+
+    fun resetSectionLayout() = mutate { doc ->
+        doc.copy(sectionOrder = emptyList(), hiddenSections = emptyList())
+    }
+
     fun updatePersonalInfo(transform: (PersonalInfo) -> PersonalInfo) = mutate {
         it.copy(personalInfo = transform(it.personalInfo))
     }

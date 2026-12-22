@@ -3,4 +3,5 @@
     <cache-path name="pdf_exports" path="exports/" />
     <files-path name="backup_files" path="backups/" />
     <files-path name="profile_photos" path="photos/" />
+    <files-path name="imported_resumes" path="imports/" />
 </paths>

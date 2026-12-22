@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,7 +70,8 @@ import com.example.ui.theme.GoldTertiaryContainer
 fun MyResumesScreen(
     viewModel: MyResumesViewModel,
     onOpenEditor: (String) -> Unit,
-    onOpenPreview: (String) -> Unit
+    onOpenPreview: (String) -> Unit,
+    onOpenImportResume: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -149,11 +151,21 @@ fun MyResumesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            OutlinedButton(
-                                onClick = { viewModel.createDemoResume(onOpenEditor) },
-                                modifier = Modifier.testTag("load_demo_resume_button")
-                            ) {
-                                Text("Demo SG")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onOpenImportResume,
+                                    modifier = Modifier.testTag("my_resumes_import_button")
+                                ) {
+                                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Import")
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.createDemoResume(onOpenEditor) },
+                                    modifier = Modifier.testTag("load_demo_resume_button")
+                                ) {
+                                    Text("Demo SG")
+                                }
                             }
                         }
                     }

@@ -1,7 +1,11 @@
 package com.example.domain
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.example.data.local.ResumeJsonCodec
 import com.example.data.model.ResumeDocument
@@ -9,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.InflaterInputStream
@@ -27,7 +33,10 @@ data class UploadedResumeData(
     val extractedText: String,
     val wordCount: Int,
     val parsedDocument: ResumeDocument? = null,
-    val extractionWarning: String? = null
+    val extractionWarning: String? = null,
+    val fileSizeBytes: Long = 0L,
+    val isScannedOrImagePdf: Boolean = false,
+    val savedOriginalPath: String = ""
 )
 
 object ResumeFileExtractor {
@@ -137,6 +146,182 @@ object ResumeFileExtractor {
             }
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to read the selected resume file."))
+        }
+    }
+
+    /**
+     * Strict PDF/DOCX import flow for "Import Existing Resume".
+     * Always copies the original file to an immutable local reference inside filesDir/imports/
+     * so subsequent edits never overwrite the user's original document.
+     */
+    suspend fun importResumeForEditing(
+        context: Context,
+        uri: Uri,
+        preserveOriginalCopy: Boolean = true
+    ): Result<UploadedResumeData> = withContext(Dispatchers.IO) {
+        try {
+            val resolver = context.contentResolver
+            val displayName = queryDisplayName(context, uri) ?: "imported_resume.pdf"
+            val mimeType = resolver.getType(uri).orEmpty().lowercase(Locale.ENGLISH)
+            val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ENGLISH)
+
+            val bytes = resolver.openInputStream(uri)?.use { stream ->
+                readBytesWithLimit(stream, MAX_FILE_BYTES)
+            } ?: return@withContext Result.failure(
+                IllegalStateException("Could not open the selected file. Please check file access and try again.")
+            )
+
+            validateResumeBytes(displayName, ext, mimeType, bytes)?.let { errorMsg ->
+                return@withContext Result.failure(IllegalArgumentException(errorMsg))
+            }
+
+            val fileType = detectType(ext, mimeType, bytes)
+            val savedPath = if (preserveOriginalCopy) {
+                saveImmutableOriginalCopy(context, displayName, fileType, bytes)
+            } else {
+                ""
+            }
+
+            when (fileType) {
+                UploadedFileType.PDF -> {
+                    val text = parsePdfBytes(bytes)
+                    val wc = countWords(text)
+                    val isScanned = wc < 25
+                    val warning = if (isScanned) {
+                        "This PDF appears to be scanned or image-based ($wc readable words). Use OCR scan with Gemini AI or review and enter missing details manually."
+                    } else null
+                    Result.success(
+                        UploadedResumeData(
+                            fileName = displayName,
+                            fileType = fileType,
+                            extractedText = text,
+                            wordCount = wc,
+                            extractionWarning = warning,
+                            fileSizeBytes = bytes.size.toLong(),
+                            isScannedOrImagePdf = isScanned,
+                            savedOriginalPath = savedPath
+                        )
+                    )
+                }
+                UploadedFileType.DOCX -> {
+                    val text = try {
+                        parseDocxBytes(bytes)
+                    } catch (_: Exception) {
+                        return@withContext Result.failure(
+                            IllegalStateException("This DOCX file appears corrupted or password-protected. Please try re-saving it or exporting as PDF.")
+                        )
+                    }
+                    if (text.isBlank()) {
+                        return@withContext Result.failure(
+                            IllegalStateException("No readable text was found inside this DOCX file. Please check that it is not image-only or password-protected.")
+                        )
+                    }
+                    Result.success(
+                        UploadedResumeData(
+                            fileName = displayName,
+                            fileType = fileType,
+                            extractedText = text,
+                            wordCount = countWords(text),
+                            fileSizeBytes = bytes.size.toLong(),
+                            savedOriginalPath = savedPath
+                        )
+                    )
+                }
+                else -> Result.failure(
+                    IllegalArgumentException("Only PDF (.pdf) and Microsoft Word (.docx) files are supported for resume import.")
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException(e.localizedMessage ?: "Failed to read the selected resume file.")
+            )
+        }
+    }
+
+    internal fun validateResumeBytes(
+        fileName: String,
+        ext: String,
+        mimeType: String,
+        bytes: ByteArray
+    ): String? {
+        if (bytes.isEmpty()) {
+            return "The selected file is empty. Please choose a valid PDF or DOCX resume."
+        }
+        if (bytes.size > MAX_FILE_BYTES) {
+            return "File is too large (${bytes.size / (1024 * 1024)} MB). Maximum supported size is 10 MB."
+        }
+        val startsWithPdf = bytes.size >= 4 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
+        val startsWithZip = bytes.size >= 4 &&
+            bytes[0] == 'P'.code.toByte() &&
+            bytes[1] == 'K'.code.toByte()
+
+        val looksPdf = ext == "pdf" || mimeType.contains("pdf") || startsWithPdf
+        val looksDocx = ext == "docx" || mimeType.contains("wordprocessingml") || (startsWithZip && ext !in setOf("zip", "xlsx", "pptx", "apk", "jar"))
+        if (!looksPdf && !looksDocx) {
+            val shown = fileName.substringAfterLast('.', "").uppercase(Locale.ENGLISH).ifBlank { "this file" }
+            return "Unsupported format ($shown). Please upload a PDF (.pdf) or Microsoft Word (.docx) file."
+        }
+        if (looksPdf && !startsWithPdf) {
+            return "This PDF file appears corrupted or invalid (missing PDF header)."
+        }
+        if (looksDocx && !looksPdf && !startsWithZip) {
+            return "This DOCX file appears corrupted or invalid. Legacy .doc files are not supported — please save as .docx or .pdf."
+        }
+        return null
+    }
+
+    private fun saveImmutableOriginalCopy(
+        context: Context,
+        displayName: String,
+        fileType: UploadedFileType,
+        bytes: ByteArray
+    ): String {
+        val dir = File(context.filesDir, "imports").apply { mkdirs() }
+        val ext = if (fileType == UploadedFileType.PDF) "pdf" else "docx"
+        val base = displayName.substringBeforeLast('.')
+            .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_')
+            .ifBlank { "original_resume" }
+            .take(40)
+        val dest = File(dir, "${System.currentTimeMillis()}_${base}.$ext")
+        FileOutputStream(dest).use { it.write(bytes) }
+        return dest.absolutePath
+    }
+
+    /**
+     * Renders up to [maxPages] pages of a scanned/image-only PDF to bitmaps using Android's
+     * built-in PdfRenderer so they can be sent separately for OCR transcription.
+     */
+    suspend fun renderPdfPagesForOcr(
+        pdfFilePath: String,
+        maxPages: Int = 3
+    ): Result<List<Bitmap>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(pdfFilePath)
+            require(file.exists() && file.length() > 0L) { "Original PDF reference file not found." }
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            val bitmaps = mutableListOf<Bitmap>()
+            pfd.use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    val pageLimit = renderer.pageCount.coerceAtMost(maxPages)
+                    for (i in 0 until pageLimit) {
+                        renderer.openPage(i).use { page ->
+                            val scale = (1280f / page.width.coerceAtLeast(1)).coerceIn(1f, 2.2f)
+                            val bmpW = (page.width * scale).toInt().coerceAtMost(1800)
+                            val bmpH = (page.height * scale).toInt().coerceAtMost(2600)
+                            val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bitmaps.add(bitmap)
+                        }
+                    }
+                }
+            }
+            bitmaps
         }
     }
 
