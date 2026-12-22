@@ -1,0 +1,14 @@
+# Replace @YOUR_GITHUB_USERNAME with your GitHub username or team (e.g. @org/android-team).
+# Used by GitHub branch protection ("Require review from Code Owners").
+
+*                                              @YOUR_GITHUB_USERNAME
+
+# Critical paths requiring careful review
+/.github/                                      @YOUR_GITHUB_USERNAME
+/app/build.gradle.kts                          @YOUR_GITHUB_USERNAME
+/gradle/libs.versions.toml                     @YOUR_GITHUB_USERNAME
+/app/src/main/AndroidManifest.xml              @YOUR_GITHUB_USERNAME
+/app/src/main/java/com/example/ai/             @YOUR_GITHUB_USERNAME
+/app/src/main/java/com/example/pdf/            @YOUR_GITHUB_USERNAME
+/app/src/main/java/com/example/data/           @YOUR_GITHUB_USERNAME
+/app/src/main/java/com/example/domain/         @YOUR_GITHUB_USERNAME
