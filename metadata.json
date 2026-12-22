@@ -1,0 +1,6 @@
+{
+  "name": "ResumeCraft SG",
+  "description": "AI-powered resume and CV builder designed for job seekers in Singapore, with ATS checks, A4 PDF export, and local Room storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
