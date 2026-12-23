@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -79,6 +80,7 @@ fun HomeScreen(
     onOpenAtsChecker: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenImportResume: () -> Unit,
+    onOpenCoverLetter: () -> Unit,
     onOpenMyResumes: () -> Unit,
     onOpenTemplates: () -> Unit
 ) {
@@ -302,6 +304,15 @@ fun HomeScreen(
                         badge = "PDF • DOCX",
                         onClick = onOpenImportResume,
                         modifier = Modifier.fillMaxWidth().testTag("home_import_shortcut")
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ToolShortcutCard(
+                        title = "Cover Letter Generator",
+                        description = "Generate personalised, factual Singapore cover letters & export A4 PDF",
+                        icon = Icons.Outlined.MailOutline,
+                        badge = "Optional",
+                        onClick = onOpenCoverLetter,
+                        modifier = Modifier.fillMaxWidth().testTag("home_cover_letter_shortcut")
                     )
                 }
 

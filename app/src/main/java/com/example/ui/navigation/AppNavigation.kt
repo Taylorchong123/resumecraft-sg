@@ -43,6 +43,8 @@ import com.example.ui.screens.assistant.AiAssistantScreen
 import com.example.ui.screens.assistant.AiAssistantViewModel
 import com.example.ui.screens.ats.AtsCheckerScreen
 import com.example.ui.screens.ats.AtsCheckerViewModel
+import com.example.ui.screens.coverletter.CoverLetterScreen
+import com.example.ui.screens.coverletter.CoverLetterViewModel
 import com.example.ui.screens.editor.ResumeEditorScreen
 import com.example.ui.screens.editor.ResumeEditorViewModel
 import com.example.ui.screens.home.HomeScreen
@@ -66,9 +68,12 @@ object Routes {
     const val ATS_CHECKER = "ats_checker"
     const val AI_ASSISTANT = "ai_assistant"
     const val IMPORT_RESUME = "import_resume"
+    const val COVER_LETTER = "cover_letter?resumeId={resumeId}"
     const val EDITOR = "editor/{resumeId}"
     const val PREVIEW = "preview/{resumeId}"
 
+    fun coverLetter(resumeId: String? = null): String =
+        if (resumeId.isNullOrBlank()) "cover_letter" else "cover_letter?resumeId=${Uri.encode(resumeId)}"
     fun editor(id: String) = "editor/${Uri.encode(id)}"
     fun preview(id: String) = "preview/${Uri.encode(id)}"
 }
@@ -169,6 +174,7 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                             onOpenAtsChecker = { navController.navigate(Routes.ATS_CHECKER) },
                             onOpenAiAssistant = { navController.navigate(Routes.AI_ASSISTANT) },
                             onOpenImportResume = { navController.navigate(Routes.IMPORT_RESUME) },
+                            onOpenCoverLetter = { navController.navigate(Routes.coverLetter()) },
                             onOpenMyResumes = { navigateTab(Routes.MY_RESUMES) },
                             onOpenTemplates = { navigateTab(Routes.TEMPLATES) }
                         )
@@ -243,6 +249,33 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                         )
                     }
                     composable(
+                        route = Routes.COVER_LETTER,
+                        arguments = listOf(
+                            navArgument("resumeId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }
+                        )
+                    ) { entry ->
+                        val initialResumeId = entry.arguments?.getString("resumeId")
+                        val vm: CoverLetterViewModel = viewModel(
+                            key = "cover_letter_${initialResumeId.orEmpty()}",
+                            factory = singleFactory {
+                                CoverLetterViewModel(
+                                    container.coverLetterRepository,
+                                    container.resumeRepository,
+                                    container.aiResumeService,
+                                    initialResumeId
+                                )
+                            }
+                        )
+                        CoverLetterScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(
                         route = Routes.EDITOR,
                         arguments = listOf(navArgument("resumeId") { type = NavType.StringType })
                     ) { entry ->
@@ -273,7 +306,8 @@ fun ResumeCraftApp(container: ResumeAppContainer) {
                         ResumePreviewScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
-                            onEdit = { navController.navigate(Routes.editor(it)) }
+                            onEdit = { navController.navigate(Routes.editor(it)) },
+                            onOpenCoverLetter = { navController.navigate(Routes.coverLetter(it)) }
                         )
                     }
                 }

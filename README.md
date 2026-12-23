@@ -45,6 +45,14 @@ Powered by **Firebase AI Logic** (`Firebase.ai` + App Check):
 ### Comprehensive ATS Resume Checker
 Analyse either a saved resume or an uploaded PDF/DOCX/TXT/JSON file against a pasted job description across **7 dimensions**: Keyword Relevance, Skills Matching, Job Title Relevance, Qualifications Matching, Experience Relevance, Resume Structure, and ATS Parsing Compatibility — with keyword lists, sections needing attention, JD-linked recommendations, and anti-keyword-stuffing reminders.
 
+### AI Cover Letter Generator (Optional)
+Create tailored, factual Singapore cover letters linked to any saved resume — or completely standalone:
+- Required role details (**Target Job Title**, **Company Name**, **Job Description**) plus optional company info, hiring manager name, and additional highlights.
+- Powered by **Firebase AI Logic** with strict anti-fabrication rules, Singapore English (UK spelling), NRIC/FIN redaction, and a concise 250–400 word single-page A4 target.
+- Editable draft with 7 actions: **Regenerate**, **Improve Tone**, **Make Concise**, **Personalise**, **Copy Text**, **Export/Share A4 PDF**, and **Save** (stored independently in Room `cover_letters`, preserving all resumes untouched).
+- Selectable-text A4 business-letter PDF matching the linked resume template's typography, plus live A4 preview and multi-page overflow handling.
+- Accessible from the **Home** screen shortcut and an optional, dismissible prompt on **Resume Preview** (never blocking resume export).
+
 ---
 
 ## Privacy & AI Integrity
@@ -58,7 +66,7 @@ Analyse either a saved resume or an uploaded PDF/DOCX/TXT/JSON file against a pa
 ## Tech Stack & Architecture
 - **Language & UI:** Kotlin, Jetpack Compose, Material 3 (light & dark themes, adaptive compact/tablet layouts)
 - **Architecture:** MVVM with `ViewModel`, `StateFlow`, Coroutines & Flow, manual DI (`ResumeAppContainer`)
-- **Storage:** Room (JSON-backed `ResumeEntity` via Moshi) & Preferences DataStore
+- **Storage:** Room v2 (JSON-backed `resumes` + independent `cover_letters` with explicit non-destructive `MIGRATION_1_2`) & Preferences DataStore
 - **Navigation:** AndroidX Navigation Compose
 - **PDF & Files:** Native `android.graphics.pdf.PdfDocument` vector text generation, `PdfRenderer` for scanned-PDF page rendering, `FileProvider` sharing, zero-permission SAF (`OpenDocument` / `CreateDocument`)
 - **AI:** Firebase AI Logic (`firebase-ai`) with App Check
@@ -67,13 +75,13 @@ Analyse either a saved resume or an uploaded PDF/DOCX/TXT/JSON file against a pa
 ### Project Structure
 ```text
 app/src/main/java/com/example/
-├── ai/          # Firebase AI Logic service, schemas, OCR & NRIC redaction
+├── ai/          # Firebase AI Logic service, schemas, OCR, cover letter helper & NRIC redaction
 ├── app/         # Dependency container (ResumeAppContainer)
-├── data/        # Room DB, DAO, Moshi JSON codec, DataStore, models & repository
+├── data/        # Room DB (v2), DAOs, Moshi JSON codec, DataStore, models & repositories
 ├── domain/      # Validation, date formatting, TemplateSpec, ATS analyser, file/section parsers
-├── pdf/         # Native selectable-text A4 PDF generator
+├── pdf/         # Native selectable-text A4 resume & cover letter PDF generators
 └── ui/          # Navigation, theme, shared components & feature screens
-    └── screens/ # home, resumes, templates, editor, preview, ats, assistant, importer, settings
+    └── screens/ # home, resumes, templates, editor, preview, ats, assistant, importer, coverletter, settings
 ```
 
 ---

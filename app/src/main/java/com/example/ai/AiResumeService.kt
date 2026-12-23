@@ -3,6 +3,8 @@ package com.example.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.data.model.CoverLetterAction
+import com.example.data.model.CoverLetterDocument
 import com.example.data.model.ResumeDocument
 import com.example.domain.ParsedResumeResult
 import com.google.firebase.Firebase
@@ -147,6 +149,12 @@ interface AiResumeService {
         resume: ResumeDocument,
         jobDescription: String
     ): Result<AiJobTailorAnalysis> = Result.failure(UnsupportedOperationException("Job tailoring not configured."))
+
+    suspend fun generateCoverLetter(
+        action: CoverLetterAction,
+        draft: CoverLetterDocument,
+        resume: ResumeDocument?
+    ): Result<CoverLetterGenerationResult> = Result.failure(UnsupportedOperationException("Cover letter AI not configured."))
 }
 
 class FirebaseAiResumeService(private val context: Context) : AiResumeService {
@@ -258,6 +266,12 @@ class FirebaseAiResumeService(private val context: Context) : AiResumeService {
     }
     private val ocrModel by lazy {
         AiImportHelper.buildOcrModel()
+    }
+    private val primaryCoverLetterModel by lazy {
+        buildModel("gemini-4-hydrogen", ThinkingLevel.LOW, AiCoverLetterHelper.coverLetterSchema)
+    }
+    private val fallbackCoverLetterModel by lazy {
+        buildModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, AiCoverLetterHelper.coverLetterSchema)
     }
 
     private fun ensureConfigured(): IllegalStateException? {
@@ -501,6 +515,41 @@ class FirebaseAiResumeService(private val context: Context) : AiResumeService {
         } catch (e: Exception) {
             Log.e(TAG, "Job tailoring analysis failed", e)
             Result.failure(Exception(e.localizedMessage ?: "Unable to analyse resume against this job description."))
+        }
+    }
+
+    override suspend fun generateCoverLetter(
+        action: CoverLetterAction,
+        draft: CoverLetterDocument,
+        resume: ResumeDocument?
+    ): Result<CoverLetterGenerationResult> {
+        ensureConfigured()?.let { return Result.failure(it) }
+        val contextText = resume?.let { buildResumeContext(it) }.orEmpty()
+        val prompt = AiCoverLetterHelper.buildPrompt(action, draft, resume, contextText)
+        return try {
+            val rawJson = runWithFallback(primaryCoverLetterModel, fallbackCoverLetterModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini returned an empty cover letter."))
+            }
+            val parsed = AiCoverLetterHelper.parseCoverLetterJson(rawJson)
+            if (parsed.coverLetterText.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini did not produce cover letter text. Please add more detail and try again."))
+            }
+            Result.success(parsed)
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Cover letter generation timed out", e)
+            Result.failure(Exception("Cover letter request timed out. Please try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Cover letter generation failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Unable to generate cover letter with Gemini AI."))
         }
     }
 
